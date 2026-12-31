@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import "./Product.css";
 import { FaCartShopping } from "react-icons/fa6";
 
@@ -76,57 +77,162 @@ const products = [
   },
 ];
 
+const ITEMS_PER_PAGE = 6;
+const MAX_PRODUCT_PRICE = Math.max(...products.map((product) => product.price));
+const categories = [...new Set(products.map((product) => product.category))];
+
 const Products = ({ addToCart }) => {
+  const [sortBy, setSortBy] = useState("featured");
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [maxPrice, setMaxPrice] = useState(MAX_PRODUCT_PRICE);
+  const [minimumRating, setMinimumRating] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const filteredProducts = useMemo(() => {
+    const filtered = products.filter((product) => {
+      const matchesCategory =
+        selectedCategories.length === 0 || selectedCategories.includes(product.category);
+      return (
+        matchesCategory &&
+        product.price <= maxPrice &&
+        product.rating >= minimumRating
+      );
+    });
+
+    switch (sortBy) {
+      case "price-low-high":
+        return filtered.slice().sort((first, second) => first.price - second.price);
+      case "price-high-low":
+        return filtered.slice().sort((first, second) => second.price - first.price);
+      case "rating-high-low":
+        return filtered.slice().sort((first, second) => second.rating - first.rating);
+      case "rating-low-high":
+        return filtered.slice().sort((first, second) => first.rating - second.rating);
+      default:
+        return filtered;
+    }
+  }, [maxPrice, minimumRating, selectedCategories, sortBy]);
+
+  const totalPages = Math.ceil(filteredProducts.length / ITEMS_PER_PAGE);
+  const pageStart = (currentPage - 1) * ITEMS_PER_PAGE;
+  const currentPageProducts = filteredProducts.slice(pageStart, pageStart + ITEMS_PER_PAGE);
+  const firstProductNumber = filteredProducts.length === 0 ? 0 : pageStart + 1;
+  const lastProductNumber = Math.min(pageStart + ITEMS_PER_PAGE, filteredProducts.length);
+
+  const toggleCategory = (category) => {
+    setSelectedCategories((currentCategories) =>
+      currentCategories.includes(category)
+        ? currentCategories.filter((item) => item !== category)
+        : [...currentCategories, category]
+    );
+    setCurrentPage(1);
+  };
+
+  const resetFilters = () => {
+    setSelectedCategories([]);
+    setMaxPrice(MAX_PRODUCT_PRICE);
+    setMinimumRating(0);
+    setCurrentPage(1);
+  };
+
+  const changeSort = (event) => {
+    setSortBy(event.target.value);
+    setCurrentPage(1);
+  };
+
   return (
     <main className="products-page">
       <section className="products-content" aria-label="Product catalog">
         <aside className="filter-sidebar" aria-label="Product filters">
           <div className="filter-title">
             <h2>FILTERS</h2>
-            <button type="button">Clear All</button>
+            <button type="button" onClick={resetFilters}>Clear All</button>
           </div>
 
           <div className="filter-group">
             <h3>Categories</h3>
-            <label><input type="checkbox" /> Electronics</label>
-            <label><input type="checkbox" /> Fashion</label>
-            <label><input type="checkbox" /> Home &amp; Kitchen</label>
-            <label><input type="checkbox" /> Beauty</label>
-            <label><input type="checkbox" /> Sports</label>
-            <label><input type="checkbox" /> Books</label>
+            {categories.map((category) => (
+              <label key={category}>
+                <input
+                  type="checkbox"
+                  checked={selectedCategories.includes(category)}
+                  onChange={() => toggleCategory(category)}
+                />
+                {category}
+              </label>
+            ))}
           </div>
 
           <div className="filter-group">
             <h3>Price Range</h3>
-            <input type="range" min="199" max="20000" aria-label="Maximum price" />
+            <input
+              type="range"
+              min="199"
+              max={MAX_PRODUCT_PRICE}
+              value={maxPrice}
+              onChange={(event) => {
+                setMaxPrice(Number(event.target.value));
+                setCurrentPage(1);
+              }}
+              aria-label="Maximum price"
+            />
             <div className="price-range">
               <span>₹199</span>
-              <span>₹20,000+</span>
+              <span>{maxPrice === MAX_PRODUCT_PRICE ? "All prices" : `Up to ₹${maxPrice.toLocaleString("en-IN")}`}</span>
             </div>
           </div>
 
           <div className="filter-group">
             <h3>Ratings</h3>
-            <label><input type="checkbox" /> ⭐⭐⭐⭐⭐ &amp; above</label>
-            <label><input type="checkbox" /> ⭐⭐⭐⭐☆ &amp; above</label>
-            <label><input type="checkbox" /> ⭐⭐⭐☆☆ &amp; above</label>
-          </div>
-
-          <div className="filter-group">
-            <h3>Availability</h3>
-            <label><input type="checkbox" /> In Stock</label>
-            <label><input type="checkbox" /> Out of Stock</label>
+            {[5, 4, 3].map((rating) => (
+              <label key={rating}>
+                <input
+                  type="radio"
+                  name="minimum-rating"
+                  checked={minimumRating === rating}
+                  onChange={() => {
+                    setMinimumRating(rating);
+                    setCurrentPage(1);
+                  }}
+                />
+                {rating} stars &amp; above
+              </label>
+            ))}
+            {minimumRating > 0 && (
+              <button
+                className="clear-rating-filter"
+                type="button"
+                onClick={() => {
+                  setMinimumRating(0);
+                  setCurrentPage(1);
+                }}
+              >
+                Any rating
+              </button>
+            )}
           </div>
         </aside>
 
         <div className="products-area">
           <div className="products-header">
-            <p>Showing all products</p>
-            <span>{products.length} products</span>
+            <p>
+              Showing {firstProductNumber}–{lastProductNumber} of {filteredProducts.length} products
+            </p>
+            <label className="sort-control">
+              <span>Sort by</span>
+              <select value={sortBy} onChange={changeSort} aria-label="Sort products">
+                <option value="featured">Featured</option>
+                <option value="price-low-high">Price: Low to High</option>
+                <option value="price-high-low">Price: High to Low</option>
+                <option value="rating-high-low">Rating: High to Low</option>
+                <option value="rating-low-high">Rating: Low to High</option>
+              </select>
+            </label>
           </div>
 
-          <div className="products-grid">
-            {products.map((product) => (
+          {currentPageProducts.length > 0 ? (
+            <div className="products-grid">
+            {currentPageProducts.map((product) => (
               <article className="product-card" key={product.id}>
                 <div className="product-image">
                   {product.discount && (
@@ -166,7 +272,49 @@ const Products = ({ addToCart }) => {
                 </div>
               </article>
             ))}
-          </div>
+            </div>
+          ) : (
+            <div className="products-empty">
+              <h2>No products match these filters</h2>
+              <p>Try adjusting your category, price, or rating selection.</p>
+              <button type="button" onClick={resetFilters}>Clear filters</button>
+            </div>
+          )}
+
+          {totalPages > 1 && (
+            <nav className="products-pagination" aria-label="Product pages">
+              <button
+                type="button"
+                className="pagination-direction"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={currentPage === 1}
+              >
+                Previous
+              </button>
+              <div className="pagination-pages">
+                {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+                  <button
+                    type="button"
+                    key={page}
+                    className={page === currentPage ? "pagination-page active" : "pagination-page"}
+                    aria-label={`Page ${page}`}
+                    aria-current={page === currentPage ? "page" : undefined}
+                    onClick={() => setCurrentPage(page)}
+                  >
+                    {page}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="pagination-direction"
+                onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                disabled={currentPage === totalPages}
+              >
+                Next
+              </button>
+            </nav>
+          )}
         </div>
       </section>
     </main>
